@@ -230,6 +230,7 @@
 
   // ---------------- canvas / pan & zoom ----------------
   // rAF-throttled transform + pinch-zoom support (herdado do RPG Map Viewer)
+  let originalWidth = null, originalHeight = null; // capturado ANTES de remover os atributos do SVG
   const panzoom = { x:0, y:0, scale:1 };
   let dragging = false, lastX=0, lastY=0;
   let raf = null;
@@ -262,8 +263,11 @@
       const parts = vb.split(/\s+/).map(Number);
       w = parts[2]; h = parts[3];
     } else {
-      w = parseFloat(svgRoot.getAttribute("width")) || 1000;
-      h = parseFloat(svgRoot.getAttribute("height")) || 1000;
+      // o atributo width/height original já foi removido do elemento ao carregar
+      // (para o CSS poder controlar o tamanho em tela), então usamos os valores
+      // capturados no momento do upload em vez de reler do próprio elemento.
+      w = originalWidth || parseFloat(svgRoot.getAttribute("width")) || 1000;
+      h = originalHeight || parseFloat(svgRoot.getAttribute("height")) || 1000;
     }
     svgRoot.style.width = w + "px";
     svgRoot.style.height = h + "px";
@@ -387,6 +391,10 @@
       try{
         svgDoc = parseSVG(reader.result);
         svgRoot = svgDoc.documentElement;
+        // captura as dimensões originais ANTES de remover os atributos,
+        // para servirem de fallback confiável quando o arquivo não tem viewBox
+        originalWidth = parseFloat(svgRoot.getAttribute("width")) || null;
+        originalHeight = parseFloat(svgRoot.getAttribute("height")) || null;
         svgRoot.removeAttribute("width");
         svgRoot.removeAttribute("height");
         svgRoot.style.maxWidth = "none";
