@@ -1,32 +1,66 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Visualizador de Mapa RPG — Camadas</title>
-  <link rel="stylesheet" href="css/style.css">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Atlas — Editor de Camadas</title>
+<link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-  <div id="app">
-    <aside id="sidebar">
-      <h1>Camadas do Mapa</h1>
-      <div id="layer-list"></div>
-
-      <div class="sidebar-footer">
-        <button id="show-all">Mostrar tudo</button>
-        <button id="hide-all">Ocultar tudo</button>
-        <button id="reset-view">Resetar zoom</button>
+<div class="app">
+  <header>
+    <div class="brand">
+      <span class="glyph">⛰</span>
+      <div>
+        <h1>Atlas</h1>
+        <br><small>Editor de camadas · Fantasy Map Generator</small>
       </div>
-    </aside>
+    </div>
+    <div class="header-actions">
+      <label for="fileInput"><button class="ghost" id="btnUpload" type="button">Carregar SVG</button></label>
+      <input type="file" id="fileInput" accept=".svg,image/svg+xml">
+      <button class="primary" id="btnExport" disabled>Exportar SVG</button>
+    </div>
+  </header>
 
-    <main id="viewport">
-      <div id="canvas">
-        <div id="svg-container"></div>
+  <aside>
+    <div class="panel-title">
+      <span>Camadas</span>
+      <div style="display:flex;gap:4px;">
+        <button id="btnAll" disabled>Tudo</button>
+        <button id="btnNone" disabled>Nenhum</button>
       </div>
-      <div id="hint">Arraste para mover · Scroll para zoom</div>
-    </main>
-  </div>
+    </div>
+    <div class="layer-list" id="layerList">
+      <div class="empty-state">
+        <span class="glyph">✦</span>
+        <p>Nenhum mapa carregado ainda.<br>Envie um SVG exportado do Azgaar's&nbsp;FMG para começar a organizar as camadas.</p>
+      </div>
+    </div>
+    <div class="sidebar-footer">
+      <span id="footerLayers">0 camadas</span>
+      <span id="footerSize">—</span>
+    </div>
+  </aside>
 
-  <script src="js/app.js"></script>
+  <main id="mainCanvas">
+    <div class="drop-hint" id="dropHint">
+      <div class="ring">⌗</div>
+      <h2>Arraste seu mapa aqui</h2>
+      <p>ou use "Carregar SVG" no topo</p>
+    </div>
+    <div id="stage"></div>
+    <div class="canvas-toolbar" id="canvasToolbar" style="display:none;">
+      <button id="btnZoomIn" title="Aumentar zoom">+</button>
+      <button id="btnZoomOut" title="Diminuir zoom">−</button>
+      <button id="btnZoomReset" title="Ajustar à tela">⤢</button>
+    </div>
+    <div class="zoom-readout" id="zoomReadout" style="display:none;">100%</div>
+  </main>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="js/app.js"></script>
 </body>
 </html>
