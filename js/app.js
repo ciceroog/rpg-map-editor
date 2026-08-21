@@ -13,12 +13,13 @@
   const el = (sel, root=document) => root.querySelector(sel);
 
   const layerList = el("#layerList");
+  const textList = el("#textList");
   const stage = el("#stage");
   const fileInput = el("#fileInput");
   const btnExport = el("#btnExport");
   const btnAll = el("#btnAll");
   const btnNone = el("#btnNone");
-  const footerLayers = el("#footerLayers");
+  const footerStatus = el("#footerStatus");
   const footerSize = el("#footerSize");
   const dropHint = el("#dropHint");
   const mainCanvas = el("#mainCanvas");
@@ -40,25 +41,68 @@
   }
 
   // human-friendly labels for known FMG layer ids
+  // Dicionário completo, baseado no registro oficial de camadas do Azgaar FMG
+  // (src/components/layers.ts) — cobre todos os 38 grupos que o app pode gerar.
+  // Chave = id real do grupo SVG (que às vezes difere do "id" conceitual da
+  // camada no registro, ex: heightmap→terrs, relief→terrain, states→regions).
   const LABELS = {
+    // oceano
     ocean:"Oceano", oceanLayers:"Oceano (gradiente)", oceanPattern:"Textura do oceano",
-    landmass:"Massa terrestre", lakes:"Lagos", freshwater:"Água doce", rivers:"Rios",
-    regions:"Regiões (cor)", statesBody:"Estados (cor)", provs:"Províncias",
+    // terra / relevo
+    landmass:"Massa terrestre", texture:"Textura do terreno",
+    terrs:"Mapa de alturas (relevo colorido)", oceanHeights:"Alturas do oceano", landHeights:"Alturas da terra",
+    terrain:"Relevo (ícones)",
+    // água
+    lakes:"Lagos", freshwater:"Água doce", salt:"Lagos salgados", sinkhole:"Dolinas",
+    frozen:"Lagos congelados", lava:"Lagos de lava", dry:"Lagos secos", rivers:"Rios",
+    // grade / depuração
+    biomes:"Biomas", cells:"Células (grade)", gridOverlay:"Grade (overlay)", coordinates:"Coordenadas",
+    debug:"Elementos de depuração",
+    // bússola
+    compass:"Bússola", compassRose:"Rosa dos ventos",
+    // religiões / culturas
+    relig:"Religiões", cults:"Culturas",
+    // território político
+    regions:"Territórios / Estados", statesBody:"Estados (preenchimento)", statesHalo:"Estados (contorno)",
+    provs:"Províncias", zones:"Zonas",
     borders:"Fronteiras", stateBorders:"Fronteiras de estados", provinceBorders:"Fronteiras de províncias",
+    // rotas
     routes:"Rotas", roads:"Estradas", trails:"Trilhas", searoutes:"Rotas marítimas",
-    coastline:"Linha de costa", sea_island:"Ilhas", ice:"Gelo",
-    terrain:"Relevo (ícones)", relief:"Relevo", icons:"Ícones de assentamentos",
-    burgIcons:"Ícones de assentamentos", anchors:"Nomes de assentamentos",
-    labels:"Rótulos de texto", burgLabels:"Nomes de cidades", states:"Nomes de estados",
-    countries:"Nomes de estados", addedLabels:"Rótulos adicionais",
-    emblems:"Brasões", markers:"Marcadores", zones:"Zonas", military:"Unidades militares",
-    ruler:"Régua", scaleBar:"Escala", vignette:"Vinheta", compass:"Bússola",
-    texture:"Textura do terreno", legend:"Legenda",
+    // clima
+    temperature:"Temperatura", precipitation:"Precipitação", prec:"Precipitação",
+    // costa / gelo
+    coastline:"Linha de costa", sea_island:"Ilhas (mar)", lake_island:"Ilhas (lago)", ice:"Gelo",
+    // economia
+    goods:"Mercadorias / Recursos", goodsCells:"Mercadorias (células)", goodsIcons:"Mercadorias (ícones)",
+    goodsBurgs:"Mercadorias (cidades)", markets:"Mercados", tradeAnimation:"Animação de comércio",
+    // população
+    population:"População", rural:"População rural", urban:"População urbana",
+    // brasões
+    emblems:"Brasões", burgEmblems:"Brasões de cidades", provinceEmblems:"Brasões de províncias",
+    stateEmblems:"Brasões de estados",
+    // assentamentos
+    icons:"Ícones de assentamentos", burgIcons:"Ícones de cidades", anchors:"Marcadores de ancoragem",
+    // texto
+    labels:"Rótulos de texto",
+    "labels-capital":"Rótulos de capitais", "labels-state":"Rótulos de estados",
+    "labels-city":"Rótulos de cidades", "labels-town":"Rótulos de vilarejos",
+    "labels-lake":"Rótulos de lagos", "labels-island":"Rótulos de ilhas",
+    "labels-addedLabels":"Rótulos adicionais",
+    // militar / marcadores / medição
+    armies:"Unidades militares", military:"Unidades militares", markers:"Marcadores",
+    ruler:"Réguas de medição", fogging:"Névoa (fog of war)",
+    // fora da área pannable (viewbox) — normalmente não aparecem no editor, mas documentados
+    scaleBar:"Escala", vignette:"Vinheta", legend:"Legenda",
+    // subtipos de ícones de assentamento, usados às vezes como ids de subgrupo
     village:"Vilas", town:"Cidades", city:"Cidades grandes", capital:"Capitais", fort:"Fortes"
   };
 
   function labelFor(id){
     if(LABELS[id]) return LABELS[id];
+    if(id.startsWith("labels-")){
+      const rest = id.slice(7).replace(/([a-z])([A-Z])/g,"$1 $2");
+      return "Rótulos de " + (rest.charAt(0).toLowerCase() + rest.slice(1));
+    }
     const spaced = id.replace(/([a-z])([A-Z])/g,"$1 $2").replace(/[_-]/g," ");
     return spaced.charAt(0).toUpperCase() + spaced.slice(1);
   }
@@ -223,10 +267,357 @@
   }
 
   function updateFooter(){
-    let total = layerMeta.length;
-    let visible = layerMeta.filter(l=>l.visible).length;
-    footerLayers.textContent = `${visible}/${total} camadas visíveis`;
+    if(activeTab === "texts"){
+      const total = textMeta.length;
+      const visible = textMeta.filter(t=>t.visible).length;
+      footerStatus.textContent = `${visible}/${total} textos visíveis`;
+    } else {
+      const total = layerMeta.length;
+      const visible = layerMeta.filter(l=>l.visible).length;
+      footerStatus.textContent = `${visible}/${total} camadas visíveis`;
+    }
   }
+
+  // ---------------- tabs ----------------
+  let activeTab = "layers";
+  const tabBtnLayers = el("#tabBtnLayers");
+  const tabBtnTexts = el("#tabBtnTexts");
+  const panelLayers = el("#panelLayers");
+  const panelTexts = el("#panelTexts");
+  const btnAddLabel = el("#btnAddLabel");
+
+  function setTab(tab){
+    activeTab = tab;
+    tabBtnLayers.classList.toggle("active", tab === "layers");
+    tabBtnTexts.classList.toggle("active", tab === "texts");
+    panelLayers.hidden = tab !== "layers";
+    panelTexts.hidden = tab !== "texts";
+    updateFooter();
+  }
+  tabBtnLayers.onclick = () => setTab("layers");
+  tabBtnTexts.onclick = () => setTab("texts");
+
+  // ---------------- text / label editor ----------------
+  // Só considera <text> dentro do grupo "viewbox" (o conteúdo real do mapa),
+  // o que já exclui automaticamente textos de UI fixa como a escala.
+  let textMeta = [];      // [{uid, el, lines:[tspanOrTextEl,...], contextLabel, visible}]
+  let selectedTextUid = null;
+  let textUidCounter = 0;
+  let selectionLayer = null; // <g> dentro do svgRoot usado para desenhar o destaque de seleção
+
+  function nearestContextLabel(textEl){
+    let node = textEl.parentElement;
+    while(node && node !== svgRoot){
+      const id = node.getAttribute && node.getAttribute("id");
+      if(id && id !== "viewbox") return labelFor(id);
+      node = node.parentElement;
+    }
+    return "Rótulo";
+  }
+
+  function buildTextMeta(){
+    textMeta = [];
+    if(!svgRoot) return;
+    const container = findLayerContainer(svgDoc);
+    const texts = Array.from(container.querySelectorAll("text"));
+    texts.forEach(t => {
+      const tspans = Array.from(t.querySelectorAll("tspan"));
+      const lines = tspans.length ? tspans : [t];
+      textMeta.push({
+        uid: "t" + (textUidCounter++),
+        el: t,
+        lines,
+        contextLabel: nearestContextLabel(t),
+        visible: t.style.display !== "none"
+      });
+    });
+  }
+
+  function currentTextValue(meta){
+    return meta.lines.map(l => l.textContent).join("\n");
+  }
+
+  function applyTextValue(meta, newValue){
+    const newLines = newValue.split("\n");
+    meta.lines.forEach((lineEl, i) => {
+      lineEl.textContent = i < newLines.length ? newLines[i] : "";
+    });
+    // linhas extras digitadas além do número original de tspans são anexadas
+    // à última linha existente (o rótulo não ganha novas linhas na estrutura do SVG)
+    if(newLines.length > meta.lines.length && meta.lines.length){
+      const extra = newLines.slice(meta.lines.length).join(" ");
+      const last = meta.lines[meta.lines.length - 1];
+      last.textContent = (last.textContent + " " + extra).trim();
+    }
+  }
+
+  function renderTextPanel(){
+    textList.innerHTML = "";
+    if(!textMeta.length){
+      textList.innerHTML = '<div class="empty-state"><span class="glyph">✎</span><p>Este mapa não tem rótulos de texto dentro das camadas editáveis (ex: nomes de estados, cidades).</p></div>';
+      return;
+    }
+    textMeta.forEach(meta => textList.appendChild(renderTextRow(meta)));
+    updateFooter();
+  }
+
+  function renderTextRow(meta){
+    const row = document.createElement("div");
+    row.className = "text-row" + (meta.uid === selectedTextUid ? " selected" : "") + (meta.visible ? "" : " dimmed");
+    row.dataset.uid = meta.uid;
+
+    const ctx = document.createElement("div");
+    ctx.className = "context";
+    const ctxLabel = document.createElement("span");
+    ctxLabel.textContent = meta.contextLabel;
+    ctx.appendChild(ctxLabel);
+
+    const actions = document.createElement("span");
+    const btnHide = document.createElement("button");
+    btnHide.className = "icon-btn";
+    btnHide.textContent = meta.visible ? "◉ ocultar" : "◎ mostrar";
+    btnHide.onclick = (e) => { e.stopPropagation(); toggleTextVisibility(meta); };
+    const btnDelete = document.createElement("button");
+    btnDelete.className = "icon-btn";
+    btnDelete.textContent = "✕ excluir";
+    btnDelete.onclick = (e) => { e.stopPropagation(); deleteText(meta); };
+    actions.appendChild(btnHide);
+    actions.appendChild(btnDelete);
+    ctx.appendChild(actions);
+    row.appendChild(ctx);
+
+    const preview = document.createElement("div");
+    preview.className = "preview";
+    const val = currentTextValue(meta);
+    preview.textContent = val.replace(/\n/g, " · ") || "(vazio)";
+    row.appendChild(preview);
+
+    row.onclick = () => selectText(meta.uid, true);
+
+    if(meta.uid === selectedTextUid){
+      row.appendChild(renderTextEditor(meta));
+    }
+
+    return row;
+  }
+
+  function renderTextEditor(meta){
+    const box = document.createElement("div");
+    box.className = "text-editor";
+    box.onclick = (e) => e.stopPropagation();
+
+    const textarea = document.createElement("textarea");
+    textarea.value = currentTextValue(meta);
+    textarea.addEventListener("input", () => {
+      applyTextValue(meta, textarea.value);
+      drawSelectionBox(meta);
+      // atualiza só a prévia, sem re-renderizar o editor inteiro (perderia o foco)
+      const previewEl = box.closest(".text-row").querySelector(".preview");
+      if(previewEl) previewEl.textContent = textarea.value.replace(/\n/g," · ") || "(vazio)";
+    });
+    box.appendChild(textarea);
+
+    // tamanho da fonte
+    const fontRow = document.createElement("div");
+    fontRow.className = "field-row";
+    const fontLabel = document.createElement("label");
+    fontLabel.textContent = "Fonte";
+    const fontInput = document.createElement("input");
+    fontInput.type = "number";
+    fontInput.min = "1";
+    fontInput.step = "0.5";
+    fontInput.value = currentFontSize(meta.el);
+    fontInput.addEventListener("input", () => {
+      meta.el.style.fontSize = fontInput.value + "px";
+    });
+    fontRow.appendChild(fontLabel);
+    fontRow.appendChild(fontInput);
+    box.appendChild(fontRow);
+
+    // posição fina (só quando o elemento tem x/y próprios, não é texto sobre path curvo)
+    if(meta.el.hasAttribute("x") && meta.el.hasAttribute("y")){
+      const posRow = document.createElement("div");
+      posRow.className = "field-row";
+      const posLabel = document.createElement("label");
+      posLabel.textContent = "Posição";
+      const nudge = document.createElement("div");
+      nudge.className = "nudge-grid";
+      const step = 2;
+      const mk = (label, dx, dy) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = label;
+        b.onclick = () => { nudgeText(meta, dx, dy); };
+        return b;
+      };
+      nudge.appendChild(document.createElement("span"));
+      nudge.appendChild(mk("↑", 0, -step));
+      nudge.appendChild(document.createElement("span"));
+      nudge.appendChild(mk("←", -step, 0));
+      nudge.appendChild(mk("•", 0, 0));
+      nudge.appendChild(mk("→", step, 0));
+      posRow.appendChild(posLabel);
+      posRow.appendChild(nudge);
+      box.appendChild(posRow);
+    }
+
+    const actionsRow = document.createElement("div");
+    actionsRow.className = "text-editor-actions";
+    const btnClose = document.createElement("button");
+    btnClose.textContent = "Concluir";
+    btnClose.onclick = () => selectText(null);
+    actionsRow.appendChild(btnClose);
+    box.appendChild(actionsRow);
+
+    return box;
+  }
+
+  function currentFontSize(t){
+    const style = t.getAttribute("style") || "";
+    const m = style.match(/font-size:\s*([\d.]+)px/);
+    if(m) return m[1];
+    const attr = t.getAttribute("font-size");
+    if(attr) return parseFloat(attr) || 10;
+    return 10;
+  }
+
+  function nudgeText(meta, dx, dy){
+    const x = parseFloat(meta.el.getAttribute("x")) || 0;
+    const y = parseFloat(meta.el.getAttribute("y")) || 0;
+    meta.el.setAttribute("x", (x + dx).toFixed(2));
+    meta.el.setAttribute("y", (y + dy).toFixed(2));
+    // tspans sem x/y próprio herdam do <text> pai automaticamente
+    meta.el.querySelectorAll("tspan").forEach(ts => {
+      if(ts.hasAttribute("x")){
+        ts.setAttribute("x", (parseFloat(ts.getAttribute("x")) + dx).toFixed(2));
+      }
+      if(ts.hasAttribute("y")){
+        ts.setAttribute("y", (parseFloat(ts.getAttribute("y")) + dy).toFixed(2));
+      }
+    });
+    drawSelectionBox(meta);
+  }
+
+  function toggleTextVisibility(meta){
+    meta.visible = !meta.visible;
+    meta.el.style.display = meta.visible ? "" : "none";
+    renderTextPanel();
+  }
+
+  function deleteText(meta){
+    meta.el.remove();
+    textMeta = textMeta.filter(m => m.uid !== meta.uid);
+    if(selectedTextUid === meta.uid){ selectedTextUid = null; clearSelectionBox(); }
+    renderTextPanel();
+    showToast("Rótulo excluído.");
+  }
+
+  function selectText(uid, scrollIntoView){
+    selectedTextUid = uid;
+    renderTextPanel();
+    const meta = textMeta.find(m => m.uid === uid);
+    if(meta){
+      drawSelectionBox(meta);
+      if(scrollIntoView){
+        const row = textList.querySelector(`[data-uid="${uid}"]`);
+        if(row) row.scrollIntoView({ block:"nearest" });
+      }
+    } else {
+      clearSelectionBox();
+    }
+  }
+
+  function ensureSelectionLayer(){
+    if(selectionLayer && selectionLayer.ownerDocument === svgDoc) return selectionLayer;
+    selectionLayer = svgDoc.createElementNS("http://www.w3.org/2000/svg", "g");
+    selectionLayer.setAttribute("id", "atlasSelectionOverlay");
+    svgRoot.appendChild(selectionLayer);
+    return selectionLayer;
+  }
+
+  function drawSelectionBox(meta){
+    const layer = ensureSelectionLayer();
+    layer.innerHTML = "";
+    try{
+      const bbox = meta.el.getBBox();
+      const pad = Math.max(bbox.height * 0.15, 1);
+      const rect = svgDoc.createElementNS("http://www.w3.org/2000/svg", "rect");
+      rect.setAttribute("class", "atlas-selection-box");
+      rect.setAttribute("x", bbox.x - pad);
+      rect.setAttribute("y", bbox.y - pad);
+      rect.setAttribute("width", bbox.width + pad*2);
+      rect.setAttribute("height", bbox.height + pad*2);
+      layer.appendChild(rect);
+    }catch(e){ /* elemento oculto/sem bbox — ignora silenciosamente */ }
+  }
+
+  function clearSelectionBox(){
+    if(selectionLayer) selectionLayer.innerHTML = "";
+  }
+
+  // clique no próprio mapa seleciona o texto (sem atrapalhar o arrastar/pan)
+  stage.addEventListener("click", (e) => {
+    if(activeTab !== "texts") return;
+    const textEl = e.target.closest ? e.target.closest("text, tspan") : null;
+    if(!textEl) return;
+    const targetText = textEl.tagName.toLowerCase() === "tspan" ? textEl.closest("text") : textEl;
+    const meta = textMeta.find(m => m.el === targetText);
+    if(meta) selectText(meta.uid, true);
+  });
+
+  function addNewLabel(){
+    if(!svgRoot) return;
+    const container = findLayerContainer(svgDoc);
+    // reaproveita um grupo de rótulos existente, se houver; senão cria um novo
+    let group = Array.from(container.children).find(g =>
+      g.tagName.toLowerCase() === "g" && /label/i.test(g.getAttribute("id") || "")
+    );
+    let isNewLayer = false;
+    if(!group){
+      group = svgDoc.createElementNS("http://www.w3.org/2000/svg", "g");
+      group.setAttribute("id", "customLabels");
+      container.appendChild(group);
+      isNewLayer = true;
+    }
+
+    // posiciona o novo rótulo no centro da área visível atual, convertendo
+    // o centro da tela para coordenadas do SVG usando o pan/zoom vigente
+    const rect = mainCanvas.getBoundingClientRect();
+    const screenCx = rect.left + rect.width/2;
+    const screenCy = rect.top + rect.height/2;
+    const svgPoint = screenToSvgPoint(screenCx, screenCy);
+
+    const text = svgDoc.createElementNS("http://www.w3.org/2000/svg", "text");
+    text.setAttribute("x", svgPoint.x.toFixed(1));
+    text.setAttribute("y", svgPoint.y.toFixed(1));
+    text.style.fontSize = "10px";
+    text.style.fill = "#3e3e4b";
+    text.textContent = "Novo rótulo";
+    group.appendChild(text);
+
+    if(isNewLayer){
+      layerMeta.push({
+        id: "customLabels", el: group, label: "Rótulos personalizados",
+        color: "#3e3e4b", count: 1, visible: true, open: false, children: []
+      });
+      renderPanel();
+    }
+
+    buildTextMeta();
+    const newMeta = textMeta.find(m => m.el === text);
+    renderTextPanel();
+    if(newMeta) selectText(newMeta.uid, true);
+    showToast("Rótulo adicionado — edite o texto na barra lateral.");
+  }
+
+  function screenToSvgPoint(clientX, clientY){
+    const rect = mainCanvas.getBoundingClientRect();
+    const x = (clientX - rect.left - panzoom.x) / panzoom.scale;
+    const y = (clientY - rect.top - panzoom.y) / panzoom.scale;
+    return { x, y };
+  }
+
+  btnAddLabel.onclick = addNewLabel;
 
   // ---------------- canvas / pan & zoom ----------------
   // rAF-throttled transform + pinch-zoom support (herdado do RPG Map Viewer)
@@ -402,9 +793,13 @@
         layerMeta = buildLayerMeta(svgDoc);
         mountStage();
         renderPanel();
+        selectedTextUid = null;
+        buildTextMeta();
+        renderTextPanel();
         btnExport.disabled = false;
         btnAll.disabled = false;
         btnNone.disabled = false;
+        btnAddLabel.disabled = false;
         footerSize.textContent = humanBytes(file.size);
         showToast(`Mapa carregado — ${layerMeta.length} camadas encontradas`);
       }catch(err){
@@ -466,6 +861,10 @@
     }
     const cloneViewbox = Array.from(clone.querySelectorAll("g")).find(g => g.getAttribute("id") === "viewbox") || clone;
     pruneHidden(layerMeta, cloneViewbox);
+
+    // remove o retângulo de destaque de seleção usado só na edição em tela
+    const cloneSelectionOverlay = clone.querySelector("#atlasSelectionOverlay");
+    if(cloneSelectionOverlay) cloneSelectionOverlay.remove();
 
     const serializer = new XMLSerializer();
     let out = serializer.serializeToString(clone);
