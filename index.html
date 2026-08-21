@@ -24,21 +24,42 @@
   </header>
 
   <aside>
-    <div class="panel-title">
-      <span>Camadas</span>
-      <div style="display:flex;gap:4px;">
-        <button id="btnAll" disabled>Tudo</button>
-        <button id="btnNone" disabled>Nenhum</button>
+    <div class="tab-bar">
+      <button class="tab-btn active" data-tab="layers" id="tabBtnLayers">Camadas</button>
+      <button class="tab-btn" data-tab="texts" id="tabBtnTexts">Textos</button>
+    </div>
+
+    <div class="tab-panel" id="panelLayers">
+      <div class="panel-title">
+        <span>Camadas</span>
+        <div style="display:flex;gap:4px;">
+          <button id="btnAll" disabled>Tudo</button>
+          <button id="btnNone" disabled>Nenhum</button>
+        </div>
+      </div>
+      <div class="layer-list" id="layerList">
+        <div class="empty-state">
+          <span class="glyph">✦</span>
+          <p>Nenhum mapa carregado ainda.<br>Envie um SVG exportado do Azgaar's&nbsp;FMG para começar a organizar as camadas.</p>
+        </div>
       </div>
     </div>
-    <div class="layer-list" id="layerList">
-      <div class="empty-state">
-        <span class="glyph">✦</span>
-        <p>Nenhum mapa carregado ainda.<br>Envie um SVG exportado do Azgaar's&nbsp;FMG para começar a organizar as camadas.</p>
+
+    <div class="tab-panel" id="panelTexts" hidden>
+      <div class="panel-title">
+        <span>Textos</span>
+        <button id="btnAddLabel" disabled>+ Rótulo</button>
+      </div>
+      <div class="layer-list" id="textList">
+        <div class="empty-state">
+          <span class="glyph">✎</span>
+          <p>Nenhum mapa carregado ainda.<br>Os rótulos de texto do mapa (nomes de estados, cidades etc.) vão aparecer aqui.</p>
+        </div>
       </div>
     </div>
+
     <div class="sidebar-footer">
-      <span id="footerLayers">0 camadas</span>
+      <span id="footerStatus">0 camadas</span>
       <span id="footerSize">—</span>
     </div>
   </aside>
